@@ -1,0 +1,42 @@
+name: CI Django
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    name: Migrations e testes no PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: finpilot-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_ENV_FILES: .env.example
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Construir a API com as dependências do lockfile
+        run: docker compose build api
+
+      - name: Iniciar PostgreSQL e aguardar o healthcheck
+        run: docker compose up --wait --wait-timeout 90 db
+
+      - name: Validar e aplicar migrations em um banco vazio
+        run: |
+          docker compose run --rm --no-deps -T api sh -ec '
+            python manage.py check
+            python manage.py makemigrations --check --dry-run
+            python manage.py migrate --noinput
+            python manage.py migrate --check
+          '
+
+      - name: Executar a suíte Django
+        run: docker compose run --rm --no-deps -T api python manage.py test --noinput --verbosity 2
+
+      - name: Remover os recursos desta execução
+        if: always()
+        run: docker compose down --volumes

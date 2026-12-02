@@ -39,3 +39,10 @@ pnpm-debug.log*
 *.sln
 *.sw?
 .DS_Store
+
+/.env
+/.env.*
+!/.env.example
+/backend_django/.venv/
+__pycache__/
+*.py[cod]
