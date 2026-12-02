@@ -53,6 +53,10 @@ Após o healthcheck do banco, a CI executa `check`, detecta alterações de mode
 
 ## Comparação com a aplicação atual
 
+O frontend React com Vite, TypeScript e Tailwind consulta a API Express com Prisma e SQLite para exibir o painel e cadastrar transações. O painel calcula receitas e despesas a partir dos lançamentos. Metas, planejamento e insights incluem dados demonstrativos definidos no frontend.
+
+Para evoluir essa aplicação, os próximos passos incluem conectar as telas aos dados persistidos, testar os cálculos financeiros e fundamentar os insights nos registros do usuário.
+
 Use dois terminais. Com as dependências Node instaladas e a configuração local do backend disponível em `backend/.env`, rode na pasta `backend`:
 
 ```powershell
