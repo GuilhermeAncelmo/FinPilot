@@ -1,6 +1,5 @@
-import React from 'react';
 import { GlassCard } from '../components/ui/GlassCard';
-import { Target, Plus, Car, Home, Plane, ShieldCheck } from 'lucide-react';
+import { Plus, Car, Plane, ShieldCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 const goals = [

@@ -1,0 +1,90 @@
+import re
+from collections import defaultdict
+from datetime import date
+from decimal import Decimal
+
+from django.db.models import Sum
+from django.db.models.functions import TruncMonth
+from django.utils.timezone import localdate
+from rest_framework import generics, serializers
+from rest_framework.exceptions import ValidationError
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import Transaction
+
+
+class TransactionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Transaction
+        fields = ["id", "description", "amount", "date", "type", "fixed", "category"]
+
+
+class TransactionPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+class TransactionList(generics.ListCreateAPIView):
+    serializer_class = TransactionSerializer
+    pagination_class = TransactionPagination
+
+    def get_queryset(self):
+        rows = Transaction.objects.filter(owner=self.request.user)
+        kind = self.request.query_params.get("type")
+        if kind is None:
+            return rows
+        if kind not in Transaction.Type.values:
+            raise ValidationError({"type": "Tipo inválido."})
+        return rows.filter(type=kind)
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
+
+
+def shift_month(month, offset):
+    year, index = divmod(month.year * 12 + month.month - 1 + offset, 12)
+    return date(year, index + 1, 1)
+
+
+class Dashboard(APIView):
+    def get(self, request):
+        key = request.query_params.get("month", localdate().isoformat()[:7])
+        try:
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}", key):
+                raise ValueError
+            month = date.fromisoformat(key + "-01")
+            months = [shift_month(month, i) for i in range(-5, 1)]
+            end = shift_month(month, 1)
+        except ValueError:
+            raise ValidationError({"month": "Mês inválido."})
+
+        rows = Transaction.objects.filter(owner=request.user, date__lt=end)
+        groups = (rows.filter(date__gte=months[0]).order_by()
+                  .annotate(period=TruncMonth("date"))
+                  .values("period", "type", "fixed").annotate(total=Sum("amount")))
+        totals = defaultdict(Decimal)
+        split = defaultdict(Decimal)
+        for group in groups:
+            totals[group["period"], group["type"]] += group["total"]
+            if group["period"] == month:
+                split[group["type"], group["fixed"]] = group["total"]
+
+        income, expenses = totals[month, "INCOME"], totals[month, "EXPENSE"]
+        summary = {
+            "balance": income - expenses, "totalIncome": income, "totalExpenses": expenses,
+            "fixedIncome": split["INCOME", True], "variableIncome": split["INCOME", False],
+            "fixedExpenses": split["EXPENSE", True], "variableExpenses": split["EXPENSE", False],
+        }
+        return Response({
+            "month": key,
+            "summary": {name: format(value, ".2f") for name, value in summary.items()},
+            "chartData": [
+                {"month": period.isoformat()[:7], "income": format(totals[period, "INCOME"], ".2f"),
+                 "expenses": format(totals[period, "EXPENSE"], ".2f")}
+                for period in months
+            ],
+            "recentTransactions": TransactionSerializer(rows.filter(date__gte=month)[:10], many=True).data,
+        })

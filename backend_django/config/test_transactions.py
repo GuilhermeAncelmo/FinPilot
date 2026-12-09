@@ -1,0 +1,87 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+
+class TransactionTests(TestCase):
+    url = "/api/v1/transactions/"
+    dashboard_url = "/api/v1/dashboard/"
+
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(username="owner")
+        self.client = APIClient(enforce_csrf_checks=True)
+        self.client.force_login(self.owner)
+        self.csrf = self.client.get("/api/v1/auth/csrf/").json()["csrfToken"]
+
+    def post_transaction(self, **fields):
+        payload = {
+            "description": "Lançamento",
+            "amount": "0.10",
+            "type": "INCOME",
+            "date": "2026-01-01",
+            **fields,
+        }
+        return self.client.post(
+            self.url, payload, format="json", HTTP_X_CSRFTOKEN=self.csrf
+        )
+
+    def test_session_and_csrf_are_required(self):
+        anonymous = APIClient()
+        self.assertEqual(anonymous.get(self.url).status_code, 403)
+        self.assertEqual(anonymous.get(self.dashboard_url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {}, format="json").status_code, 403)
+
+    def test_creation_requires_positive_cent_precision_and_supported_type(self):
+        for invalid in ({"amount": "0"}, {"amount": "-1"}, {"amount": "0.001"},
+                        {"type": "TRANSFER"}, {"date": "2026-02-30"}):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(self.post_transaction(**invalid).status_code, 400)
+        self.assertEqual(self.client.get(self.url).json()["count"], 0)
+
+    def test_list_is_scoped_to_session_owner_and_paginates_with_filter(self):
+        other = get_user_model().objects.create_user(username="other")
+        first = self.post_transaction(owner=other.pk)
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.json()["amount"], "0.10")
+        self.assertEqual(self.post_transaction(type="EXPENSE").status_code, 201)
+        query = {"type": "INCOME", "page_size": 1}
+        self.assertEqual(self.post_transaction(date="2026-01-02").status_code, 201)
+        payload = self.client.get(self.url, query).json()
+        self.assertEqual(payload["count"], 2)
+        self.assertEqual(payload["results"][0]["date"], "2026-01-02")
+        self.assertEqual(
+            self.client.get(self.url, {**query, "page": 2}).json()["results"][0]["id"],
+            first.json()["id"],
+        )
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(self.url).json()["count"], 0)
+        self.assertEqual(self.client.get(self.dashboard_url).json()["summary"]["balance"], "0.00")
+
+    def test_month_summary_uses_exact_amounts_and_calendar_boundaries(self):
+        for data in (
+            {"date": "2025-12-31", "amount": "99.00"},
+            {"date": "2026-01-01", "amount": "0.10", "fixed": True},
+            {"date": "2026-01-31", "amount": "0.20"},
+            {"date": "2026-01-31", "amount": "0.07", "type": "EXPENSE"},
+            {"date": "2026-02-01", "amount": "100.00"},
+        ):
+            self.assertEqual(self.post_transaction(**data).status_code, 201)
+
+        response = self.client.get(self.dashboard_url, {"month": "2026-01"})
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["summary"], {
+            "totalIncome": "0.30",
+            "totalExpenses": "0.07",
+            "balance": "0.23",
+            "fixedIncome": "0.10",
+            "variableIncome": "0.20",
+            "fixedExpenses": "0.00",
+            "variableExpenses": "0.07",
+        })
+        self.assertEqual(len(payload["recentTransactions"]), 3)
+        self.assertEqual(payload["chartData"][-1], {
+            "month": "2026-01", "income": "0.30", "expenses": "0.07",
+        })
+        self.assertEqual(self.client.get(self.dashboard_url, {"month": "2026-13"}).status_code, 400)

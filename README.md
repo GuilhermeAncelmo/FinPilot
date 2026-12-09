@@ -1,6 +1,6 @@
 # FinPilot
 
-O repositório contém a aplicação atual em `frontend/` e `backend/` e a nova base Django em `backend_django/`. O PostgreSQL do Compose tem um volume próprio e começa apenas com as tabelas das migrations do Django.
+O frontend React em `frontend/` usa a API Django em `backend_django/` para sessões, lançamentos e painel financeiro. O PostgreSQL do Compose tem um volume próprio e começa apenas com as tabelas das migrations do Django.
 
 ## Base Django local
 
@@ -51,25 +51,24 @@ O workflow `CI Django` roda no GitHub Actions em pushes, pull requests e execuç
 
 Após o healthcheck do banco, a CI executa `check`, detecta alterações de modelos que precisam de migrations com `makemigrations --check --dry-run`, aplica as migrations desde o zero e verifica pendências com `migrate --check`. A suíte completa roda em um banco de testes separado. Ao terminar, o workflow remove os containers, a rede e o volume daquela execução.
 
-## Comparação com a aplicação atual
+## Frontend e lançamentos
 
-O frontend React com Vite, TypeScript e Tailwind consulta a API Express com Prisma e SQLite para exibir o painel e cadastrar transações. O painel calcula receitas e despesas a partir dos lançamentos. Metas, planejamento e insights incluem dados demonstrativos definidos no frontend.
-
-Para evoluir essa aplicação, os próximos passos incluem conectar as telas aos dados persistidos, testar os cálculos financeiros e fundamentar os insights nos registros do usuário.
-
-Use dois terminais. Com as dependências Node instaladas e a configuração local do backend disponível em `backend/.env`, rode na pasta `backend`:
+Com a API Django em execução e um usuário provisionado, abra outro terminal na pasta `frontend` e execute:
 
 ```powershell
+npm.cmd ci
 npm.cmd run dev
 ```
 
-Na pasta `frontend`:
+Abra a URL exibida pelo Vite e entre com o usuário Django. O Vite encaminha `/api/v1` para a porta indicada por `FINPILOT_API_PORT` (padrão 8000). O formulário cadastra receitas e despesas na data local e as listas exibem os lançamentos do titular da sessão.
 
-```powershell
-npm.cmd run dev
-```
+| Método e rota | Comportamento |
+|---|---|
+| `POST /api/v1/transactions/` | Recebe descrição, valor decimal positivo, data e tipo (`INCOME` ou `EXPENSE`). Aceita também `fixed` e `category`. Exige CSRF. |
+| `GET /api/v1/transactions/` | Lista por data decrescente, com filtro opcional `type` e paginação por `page` e `page_size`. |
+| `GET /api/v1/dashboard/?month=AAAA-MM` | Retorna os totais do mês, até dez lançamentos recentes e o histórico mensal de receitas e despesas dos últimos seis meses até o mês selecionado. |
 
-A API Express continua na porta `3001` e o Vite normalmente abre em `5173`. A aplicação atual usa seu banco SQLite e a API Django usa o PostgreSQL do Compose. Nenhum dado legado é importado por esses comandos.
+O backend Express em `backend/` e seu SQLite contêm a implementação anterior. A migration do Django cria uma tabela nova no PostgreSQL. Os registros do SQLite exigem importação separada.
 
 ## Configuração para implantação
 

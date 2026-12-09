@@ -1,6 +1,5 @@
-import React from 'react';
 import { GlassCard } from '../components/ui/GlassCard';
-import { Zap, TrendingUp, TrendingDown, Bell, PieChart, Sparkles } from 'lucide-react';
+import { TrendingUp, Bell, PieChart, Sparkles } from 'lucide-react';
 
 const insights = [
   {

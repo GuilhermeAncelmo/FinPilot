@@ -1,4 +1,3 @@
-import React from 'react';
 import { GlassCard } from './GlassCard';
 import type { LucideIcon } from 'lucide-react';
 import { motion } from 'framer-motion';

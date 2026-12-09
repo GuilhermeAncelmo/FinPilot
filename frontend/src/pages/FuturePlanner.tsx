@@ -1,6 +1,5 @@
-import React from 'react';
 import { GlassCard } from '../components/ui/GlassCard';
-import { Calendar as CalendarIcon, TrendingUp, TrendingDown, AlertCircle } from 'lucide-react';
+import { Calendar as CalendarIcon, TrendingUp, AlertCircle } from 'lucide-react';
 
 const months = [
   { name: 'Maio', income: 3500, expense: 2700, balance: 800 },
