@@ -31,7 +31,7 @@ docker compose exec api python manage.py createsuperuser
 | `GET /api/v1/auth/me/` | Retorna `id` e `username` do titular da sessão. |
 | `POST /api/v1/auth/logout/` | Invalida a sessão no banco e responde com HTTP 204. |
 
-Clientes JSON devem manter os cookies e enviar o token atual no cabeçalho `X-CSRFToken` em cada POST. A API retorna 403 para acesso anônimo a rotas protegidas ou falha de CSRF e 400 para credenciais inválidas. O limite local de login é de dez requisições por minuto por IP e processo, com resposta 429 ao atingir a cota.
+Clientes JSON devem manter os cookies e enviar o token atual no cabeçalho `X-CSRFToken` em requisições POST e PATCH. A API retorna 403 para acesso anônimo a rotas protegidas ou falha de CSRF e 400 para credenciais inválidas. O limite local de login é de dez requisições por minuto por IP e processo, com resposta 429 ao atingir a cota.
 
 ## Testes
 
@@ -66,9 +66,12 @@ Abra a URL exibida pelo Vite e entre com o usuário Django. O Vite encaminha `/a
 |---|---|
 | `POST /api/v1/transactions/` | Recebe descrição, valor decimal positivo, data e tipo (`INCOME` ou `EXPENSE`). Aceita também `fixed` e `category`. Exige CSRF. |
 | `GET /api/v1/transactions/` | Lista por data decrescente, com filtro opcional `type` e paginação por `page` e `page_size`. |
+| `PATCH /api/v1/transactions/<id>/` | Atualiza descrição, valor, data, categoria e indicador fixo de um lançamento da sessão. Exige CSRF. |
 | `GET /api/v1/dashboard/?month=AAAA-MM` | Retorna os totais do mês, até dez lançamentos recentes e o histórico mensal de receitas e despesas dos últimos seis meses até o mês selecionado. |
 
-O simulador calcula o resultado do mês corrente após uma compra à vista. Insights compara as despesas por categoria nos dois últimos meses completos do calendário, com base nos registros do titular. A rota `GET /api/v1/insights/expenses/` retorna os períodos, os dois totais e a diferença em reais. Lançamentos antigos sem categoria aparecem como “Sem categoria”. Metas e Planner exibem exemplos fictícios.
+O simulador calcula o resultado do mês corrente após uma compra à vista. Insights compara as despesas por categoria nos dois últimos meses completos do calendário, com base nos registros do titular. A rota `GET /api/v1/insights/expenses/` retorna os períodos, os dois totais e a diferença em reais. Lançamentos antigos sem categoria aparecem como “Sem categoria”. O Planner exibe exemplos fictícios.
+
+Metas são salvas por conta no PostgreSQL. Use `GET /api/v1/goals/` para listar, `POST /api/v1/goals/` para criar e `PATCH /api/v1/goals/<id>/` para atualizar. Os campos editáveis são `name`, `target` e `current`. A API calcula `remaining` e `progress` a partir do valor acumulado informado pelo usuário.
 
 A CI também compila o frontend, executa o lint e valida o fluxo de login, lançamentos, simulação e troca de conta no Chromium contra a API e o PostgreSQL isolados daquela execução.
 

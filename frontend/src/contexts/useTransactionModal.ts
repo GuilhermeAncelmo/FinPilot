@@ -1,10 +1,12 @@
 import { createContext, useContext } from 'react';
-import type { TransactionType } from '../api';
+import type { Transaction, TransactionType } from '../api';
 
 interface TransactionContextType {
   isOpen: boolean;
   type: TransactionType;
+  transaction: Transaction | null;
   openModal: (type?: TransactionType) => void;
+  editTransaction: (transaction: Transaction) => void;
   closeModal: () => void;
   refreshTrigger: number;
   triggerRefresh: () => void;

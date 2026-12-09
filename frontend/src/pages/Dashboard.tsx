@@ -1,29 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { formatDate, formatMoney, request, today, type DashboardData } from '../api';
+import { formatDate, formatMoney, today, type DashboardData } from '../api';
 import { GlassCard } from '../components/ui/GlassCard';
 import { KpiCard } from '../components/ui/KpiCard';
-import { useTransactionModal } from '../contexts/useTransactionModal';
+import { useFinanceData } from '../useFinanceData';
 
 export function Dashboard() {
-  const { refreshTrigger } = useTransactionModal();
   const [month, setMonth] = useState(() => today().slice(0, 7));
-  const [result, setResult] = useState<{ key: string; data: DashboardData | null }>();
-  const key = month + ':' + refreshTrigger;
-  const current = result?.key === key ? result : undefined;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    request<DashboardData>('dashboard/?' + new URLSearchParams({ month }), { signal: controller.signal })
-      .then((data) => setResult({ key, data }))
-      .catch(() => {
-        if (!controller.signal.aborted) setResult({ key, data: null });
-      });
-    return () => controller.abort();
-  }, [month, key]);
-
-  const data = current?.data;
+  const data = useFinanceData<DashboardData>('dashboard/?' + new URLSearchParams({ month }));
   const summary = data?.summary;
   const chart = data?.chartData.map((item) => ({
     month: item.month.slice(5) + '/' + item.month.slice(2, 4),
@@ -47,8 +32,8 @@ export function Dashboard() {
         </label>
       </header>
 
-      {!current && <p role="status" className="text-secondary">Carregando painel…</p>}
-      {current?.data === null && <p role="alert" className="text-brand-red">Não foi possível carregar o painel.</p>}
+      {data === undefined && <p role="status" className="text-secondary">Carregando painel…</p>}
+      {data === null && <p role="alert" className="text-brand-red">Não foi possível carregar o painel.</p>}
       {data && summary && (
         <>
           <div className="grid gap-3 sm:grid-cols-3">

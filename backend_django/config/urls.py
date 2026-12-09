@@ -2,14 +2,18 @@ from django.urls import path
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView
 
+from .goals import GoalList, GoalUpdate
 from .session_views import CsrfView, LoginView, LogoutView, SessionView
 from .views import HealthView
-from .transactions import Dashboard, ExpenseComparison, TransactionList
+from .transactions import Dashboard, ExpenseComparison, TransactionList, TransactionUpdate
 
 
 urlpatterns = [
+    path("api/v1/goals/", never_cache(GoalList.as_view()), name="goals"),
+    path("api/v1/goals/<uuid:pk>/", never_cache(GoalUpdate.as_view()), name="goal-update"),
     path("api/v1/insights/expenses/", never_cache(ExpenseComparison.as_view()), name="expense-comparison"),
     path("api/v1/transactions/", never_cache(TransactionList.as_view()), name="transactions"),
+    path("api/v1/transactions/<uuid:pk>/", never_cache(TransactionUpdate.as_view()), name="transaction-update"),
     path("api/v1/dashboard/", never_cache(Dashboard.as_view()), name="dashboard"),
     path("sessao/", never_cache(TemplateView.as_view(template_name="session.html")), name="session-page"),
     path("api/v1/auth/csrf/", never_cache(CsrfView.as_view()), name="auth-csrf"),

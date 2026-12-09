@@ -45,6 +45,33 @@ class TransactionTests(TestCase):
             self.client.force_login(get_user_model().objects.create_user(username="second"))
             self.assertEqual(self.client.get(url).json()["categories"], [])
 
+    def test_update_is_owner_scoped_and_validates_changes(self):
+        transaction = self.post_transaction(type="EXPENSE").json()
+        url = f"{self.url}{transaction['id']}/"
+        headers = {"HTTP_X_CSRFTOKEN": self.csrf}
+        self.assertEqual(self.client.patch(url, {"amount": "1.00"}, format="json").status_code, 403)
+        self.assertEqual(
+            self.client.patch(url, {"amount": "1.001"}, format="json", **headers).status_code, 400
+        )
+
+        response = self.client.patch(
+            url, {"amount": "12.50", "category": "Mercado", "date": "2026-02-20", "type": "INCOME"},
+            format="json", **headers,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            **transaction, "amount": "12.50", "category": "Mercado", "date": "2026-02-20",
+        })
+        self.assertEqual(self.client.get(self.dashboard_url, {"month": "2026-01"}).json()["summary"]["balance"], "0.00")
+        self.assertEqual(self.client.get(self.dashboard_url, {"month": "2026-02"}).json()["summary"]["balance"], "-12.50")
+
+        other = APIClient(enforce_csrf_checks=True)
+        other.force_login(get_user_model().objects.create_user(username="other"))
+        token = other.get("/api/v1/auth/csrf/").json()["csrfToken"]
+        self.assertEqual(
+            other.patch(url, {"amount": "1.00"}, format="json", HTTP_X_CSRFTOKEN=token).status_code, 404
+        )
+
     def test_session_and_csrf_are_required(self):
         anonymous = APIClient()
         self.assertEqual(anonymous.get(self.url).status_code, 403)

@@ -44,6 +44,19 @@ class TransactionList(generics.ListCreateAPIView):
         serializer.save(owner=self.request.user)
 
 
+class TransactionUpdateSerializer(TransactionSerializer):
+    class Meta(TransactionSerializer.Meta):
+        read_only_fields = ["type"]
+
+
+class TransactionUpdate(generics.UpdateAPIView):
+    serializer_class = TransactionUpdateSerializer
+    http_method_names = ["patch", "options"]
+
+    def get_queryset(self):
+        return Transaction.objects.filter(owner=self.request.user)
+
+
 def shift_month(month, offset):
     year, index = divmod(month.year * 12 + month.month - 1 + offset, 12)
     return date(year, index + 1, 1)

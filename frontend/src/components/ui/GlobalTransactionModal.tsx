@@ -1,31 +1,38 @@
-import { post, today, type TransactionType } from '../../api';
+import { patch, post, today, type Transaction, type TransactionInput, type TransactionType } from '../../api';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
 import { useTransactionModal } from '../../contexts/useTransactionModal';
 
 export const GlobalTransactionModal = () => {
-  const { isOpen, type } = useTransactionModal();
-  return isOpen ? <TransactionForm initialType={type} /> : null;
+  const { isOpen, type, transaction } = useTransactionModal();
+  return isOpen ? <TransactionForm key={transaction?.id ?? 'new'} initialType={type} transaction={transaction} /> : null;
 };
 
-function TransactionForm({ initialType }: { initialType: TransactionType }) {
+function TransactionForm({ initialType, transaction }: {
+  initialType: TransactionType;
+  transaction: Transaction | null;
+}) {
   const { closeModal, triggerRefresh } = useTransactionModal();
-  const [modalType, setModalType] = useState(initialType);
+  const [modalType, setModalType] = useState(transaction?.type ?? initialType);
   const [error, setError] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('');
-  const [amount, setAmount] = useState('');
-  const [isFixed, setIsFixed] = useState(false);
+  const [description, setDescription] = useState(transaction?.description ?? '');
+  const [category, setCategory] = useState(transaction?.category ?? '');
+  const [amount, setAmount] = useState(transaction?.amount ?? '');
+  const [date, setDate] = useState(() => transaction?.date ?? today());
+  const [isFixed, setIsFixed] = useState(transaction?.fixed ?? false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleAddTransaction = async (e: React.FormEvent) => {
+  const saveTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount || !description) return;
 
     setIsSubmitting(true);
+    setError('');
     try {
-      await post('transactions/', { description, category, amount, type: modalType, fixed: isFixed, date: today() });
+      const fields = { description, category, amount, fixed: isFixed, date } satisfies Omit<TransactionInput, 'type'>;
+      if (transaction) await patch(`transactions/${transaction.id}/`, fields);
+      else await post('transactions/', { ...fields, type: modalType });
       triggerRefresh();
       closeModal();
     } catch (err) {
@@ -48,19 +55,23 @@ function TransactionForm({ initialType }: { initialType: TransactionType }) {
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className="relative w-full max-w-md bg-[#0B1220] border border-white/10 rounded-[32px] p-8 shadow-2xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="transaction-title"
+        className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto bg-[#0B1220] border border-white/10 rounded-[32px] p-8 shadow-2xl"
       >
         <div className="absolute top-0 right-0 w-32 h-32 bg-brand-blue/10 rounded-full -mr-16 -mt-16 blur-2xl"></div>
 
         <div className="flex items-center justify-between mb-6 relative z-10">
-          <h3 className="text-2xl font-bold">Nova Transação</h3>
+          <h3 id="transaction-title" className="text-2xl font-bold">{transaction ? 'Editar lançamento' : 'Nova Transação'}</h3>
           <button aria-label="Fechar" disabled={isSubmitting} onClick={closeModal} className="text-secondary hover:text-white transition-colors">
              <X size={24} />
           </button>
         </div>
 
-        {/* Type Selector */}
-        <div className="flex bg-white/5 rounded-xl p-1 mb-8 relative z-10">
+        {transaction ? (
+          <p className="mb-4 text-sm text-secondary">{modalType === 'INCOME' ? 'Receita' : 'Despesa'}</p>
+        ) : <div className="flex bg-white/5 rounded-xl p-1 mb-8 relative z-10">
           <button
             type="button"
             onClick={() => setModalType('INCOME')}
@@ -76,12 +87,13 @@ function TransactionForm({ initialType }: { initialType: TransactionType }) {
             <ArrowDownCircle size={16} /> Despesa
           </button>
 
-        </div>
+        </div>}
 
-        <form onSubmit={handleAddTransaction} className="space-y-6 relative z-10">
+        <form onSubmit={saveTransaction} className="space-y-6 relative z-10">
           <div className="space-y-2">
-            <label className="text-xs text-secondary font-bold uppercase tracking-widest">Descrição</label>
+            <label htmlFor="transaction-description" className="text-xs text-secondary font-bold uppercase tracking-widest">Descrição</label>
             <input
+              id="transaction-description"
               autoFocus
               type="text"
               value={description}
@@ -91,8 +103,9 @@ function TransactionForm({ initialType }: { initialType: TransactionType }) {
             />
           </div>
           <div className="space-y-2">
-            <label className="text-xs text-secondary font-bold uppercase tracking-widest">Valor (R$)</label>
+            <label htmlFor="transaction-amount" className="text-xs text-secondary font-bold uppercase tracking-widest">Valor (R$)</label>
             <input
+              id="transaction-amount"
               type="number"
               required min="0.01" max="999999999999.99" step="0.01"
               value={amount}
@@ -102,6 +115,10 @@ function TransactionForm({ initialType }: { initialType: TransactionType }) {
             />
           </div>
 
+          <label className="block text-sm text-secondary">Data
+            <input type="date" required value={date} onChange={event => setDate(event.target.value)}
+              className="mt-1 w-full rounded-xl bg-white/5 px-4 py-2 text-white [color-scheme:dark]" />
+          </label>
           <label className="block text-sm text-secondary">Categoria (opcional)
             <input value={category} onChange={event => setCategory(event.target.value)} maxLength={100}
               className="mt-1 w-full rounded-xl bg-white/5 px-4 py-2 text-white" />
@@ -126,7 +143,7 @@ function TransactionForm({ initialType }: { initialType: TransactionType }) {
                 'bg-[#EF4444] text-white shadow-[#EF4444]/20 hover:bg-[#EF4444]/90'
               }`}
             >
-              {isSubmitting ? 'Salvando...' : 'Confirmar Lançamento'}
+              {isSubmitting ? 'Salvando...' : transaction ? 'Salvar alterações' : 'Confirmar Lançamento'}
             </button>
           </div>
         </form>

@@ -6,6 +6,7 @@ export interface TransactionInput {
   date: string;
   type: TransactionType;
   fixed: boolean;
+  category?: string;
 }
 
 export interface Transaction extends TransactionInput {
@@ -58,10 +59,18 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.status === 204 ? undefined as T : response.json();
 }
 
-export async function post<T>(path: string, data: object = {}): Promise<T> {
+export function post<T>(path: string, data: object = {}): Promise<T> {
+  return writeJson<T>('POST', path, data);
+}
+
+export function patch<T>(path: string, data: object): Promise<T> {
+  return writeJson<T>('PATCH', path, data);
+}
+
+async function writeJson<T>(method: 'POST' | 'PATCH', path: string, data: object): Promise<T> {
   const { csrfToken } = await request<{ csrfToken: string }>('auth/csrf/');
   return request<T>(path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
     body: JSON.stringify(data),
   });
