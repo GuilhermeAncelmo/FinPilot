@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils.timezone import localdate
 from rest_framework import generics, serializers
@@ -47,6 +47,28 @@ class TransactionList(generics.ListCreateAPIView):
 def shift_month(month, offset):
     year, index = divmod(month.year * 12 + month.month - 1 + offset, 12)
     return date(year, index + 1, 1)
+
+
+class ExpenseComparison(APIView):
+    def get(self, request):
+        end = localdate().replace(day=1)
+        previous = shift_month(end, -2)
+        latest = shift_month(end, -1)
+        groups = (Transaction.objects.filter(owner=request.user, type=Transaction.Type.EXPENSE,
+                                             date__gte=previous, date__lt=end)
+                  .values("category").annotate(
+                      previous_total=Sum("amount", filter=Q(date__lt=latest), default=0),
+                      latest_total=Sum("amount", filter=Q(date__gte=latest), default=0),
+                  ).order_by("-latest_total", "category"))
+        return Response({
+            "previousMonth": previous.isoformat()[:7], "latestMonth": latest.isoformat()[:7],
+            "categories": [
+                {"category": row["category"], "previous": format(row["previous_total"], ".2f"),
+                 "latest": format(row["latest_total"], ".2f"),
+                 "difference": format(row["latest_total"] - row["previous_total"], ".2f")}
+                for row in groups
+            ],
+        })
 
 
 class Dashboard(APIView):

@@ -13,7 +13,7 @@ export const FuturePlanner = () => {
     <div className="space-y-8">
       <div>
         <h2 className="text-3xl font-bold">Planner Futuro</h2>
-        <p className="text-secondary mt-1">Previsão financeira para os próximos meses baseada em gastos recorrentes.</p>
+        <p className="text-secondary mt-1">Demonstração com projeções e alertas fictícios.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

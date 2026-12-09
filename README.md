@@ -68,6 +68,10 @@ Abra a URL exibida pelo Vite e entre com o usuário Django. O Vite encaminha `/a
 | `GET /api/v1/transactions/` | Lista por data decrescente, com filtro opcional `type` e paginação por `page` e `page_size`. |
 | `GET /api/v1/dashboard/?month=AAAA-MM` | Retorna os totais do mês, até dez lançamentos recentes e o histórico mensal de receitas e despesas dos últimos seis meses até o mês selecionado. |
 
+O simulador calcula o resultado do mês corrente após uma compra à vista. Insights compara as despesas por categoria nos dois últimos meses completos do calendário, com base nos registros do titular. A rota `GET /api/v1/insights/expenses/` retorna os períodos, os dois totais e a diferença em reais. Lançamentos antigos sem categoria aparecem como “Sem categoria”. Metas e Planner exibem exemplos fictícios.
+
+A CI também compila o frontend, executa o lint e valida o fluxo de login, lançamentos, simulação e troca de conta no Chromium contra a API e o PostgreSQL isolados daquela execução.
+
 O backend Express em `backend/` e seu SQLite contêm a implementação anterior. A migration do Django cria uma tabela nova no PostgreSQL. Os registros do SQLite exigem importação separada.
 
 ## Configuração para implantação

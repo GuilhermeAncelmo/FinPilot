@@ -25,6 +25,26 @@ class TransactionTests(TestCase):
             self.url, payload, format="json", HTTP_X_CSRFTOKEN=self.csrf
         )
 
+    def test_expenses_compare_completed_months_across_year_boundary(self):
+        from datetime import date
+        from unittest.mock import patch
+
+        url = "/api/v1/insights/expenses/"
+        self.assertEqual(APIClient().get(url).status_code, 403)
+        with patch("config.transactions.localdate", return_value=date(2026, 2, 15)):
+            for day, amount in [("2025-12-31", "0.10"), ("2026-01-01", "0.30"), ("2026-02-01", "4.00")]:
+                self.post_transaction(date=day, amount=amount, type="EXPENSE", category="Mercado")
+            self.post_transaction(type="EXPENSE")
+            self.post_transaction(category="Mercado")
+            payload = self.client.get(url).json()
+            self.assertEqual((payload["previousMonth"], payload["latestMonth"]), ("2025-12", "2026-01"))
+            self.assertEqual(payload["categories"], [
+                {"category": "Mercado", "previous": "0.10", "latest": "0.30", "difference": "0.20"},
+                {"category": "", "previous": "0.00", "latest": "0.10", "difference": "0.10"},
+            ])
+            self.client.force_login(get_user_model().objects.create_user(username="second"))
+            self.assertEqual(self.client.get(url).json()["categories"], [])
+
     def test_session_and_csrf_are_required(self):
         anonymous = APIClient()
         self.assertEqual(anonymous.get(self.url).status_code, 403)

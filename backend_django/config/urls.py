@@ -4,10 +4,11 @@ from django.views.generic import TemplateView
 
 from .session_views import CsrfView, LoginView, LogoutView, SessionView
 from .views import HealthView
-from .transactions import Dashboard, TransactionList
+from .transactions import Dashboard, ExpenseComparison, TransactionList
 
 
 urlpatterns = [
+    path("api/v1/insights/expenses/", never_cache(ExpenseComparison.as_view()), name="expense-comparison"),
     path("api/v1/transactions/", never_cache(TransactionList.as_view()), name="transactions"),
     path("api/v1/dashboard/", never_cache(Dashboard.as_view()), name="dashboard"),
     path("sessao/", never_cache(TemplateView.as_view(template_name="session.html")), name="session-page"),

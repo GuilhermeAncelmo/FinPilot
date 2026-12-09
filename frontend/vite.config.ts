@@ -13,7 +13,11 @@ if (!apiPort) {
 }
 
 const proxy = {
-  '/api/v1': `http://127.0.0.1:${apiPort || '8000'}`,
+  '/api/v1': {
+    target: `http://127.0.0.1:${apiPort || '8000'}`,
+    // Preserve the browser's host so Django can validate the CSRF Origin.
+    changeOrigin: false,
+  },
 }
 
 // https://vite.dev/config/

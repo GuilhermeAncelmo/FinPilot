@@ -41,9 +41,9 @@ export const Goals = () => {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-3xl font-bold">Minhas Metas</h2>
-          <p className="text-secondary mt-1">Acompanhe seu progresso e veja quando alcançará seus objetivos.</p>
+          <p className="text-secondary mt-1">Demonstração com metas e valores fictícios.</p>
         </div>
-        <button className="glass-button-primary flex items-center gap-2">
+        <button disabled className="glass-button-primary flex items-center gap-2 opacity-50">
           <Plus size={20} />
           Nova Meta
         </button>

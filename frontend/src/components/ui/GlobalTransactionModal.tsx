@@ -14,6 +14,7 @@ function TransactionForm({ initialType }: { initialType: TransactionType }) {
   const [modalType, setModalType] = useState(initialType);
   const [error, setError] = useState('');
   const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('');
   const [amount, setAmount] = useState('');
   const [isFixed, setIsFixed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -24,7 +25,7 @@ function TransactionForm({ initialType }: { initialType: TransactionType }) {
 
     setIsSubmitting(true);
     try {
-      await post('transactions/', { description, amount, type: modalType, fixed: isFixed, date: today() });
+      await post('transactions/', { description, category, amount, type: modalType, fixed: isFixed, date: today() });
       triggerRefresh();
       closeModal();
     } catch (err) {
@@ -101,6 +102,10 @@ function TransactionForm({ initialType }: { initialType: TransactionType }) {
             />
           </div>
 
+          <label className="block text-sm text-secondary">Categoria (opcional)
+            <input value={category} onChange={event => setCategory(event.target.value)} maxLength={100}
+              className="mt-1 w-full rounded-xl bg-white/5 px-4 py-2 text-white" />
+          </label>
             <div className="flex items-center gap-3">
               <input
                 type="checkbox"
