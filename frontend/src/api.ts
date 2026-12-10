@@ -12,6 +12,7 @@ export interface TransactionInput {
 export interface Transaction extends TransactionInput {
   id: string;
   category: string;
+  monthly_recurrence: number | null;
 }
 
 export interface TransactionPage {

@@ -8,6 +8,7 @@ from django.db import transaction
 from django.db.models import Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils.timezone import localdate
+from django.shortcuts import get_object_or_404
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
@@ -20,7 +21,8 @@ from .models import MonthlyRecurrence, Transaction
 class TransactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Transaction
-        fields = ["id", "description", "amount", "date", "type", "fixed", "category"]
+        fields = ["id", "description", "amount", "date", "type", "fixed", "category", "monthly_recurrence"]
+        read_only_fields = ["monthly_recurrence"]
 
 
 class TransactionPagination(PageNumberPagination):
@@ -48,7 +50,7 @@ class TransactionList(generics.ListCreateAPIView):
 
 class TransactionUpdateSerializer(TransactionSerializer):
     class Meta(TransactionSerializer.Meta):
-        read_only_fields = ["type"]
+        read_only_fields = [*TransactionSerializer.Meta.read_only_fields, "type"]
 
 
 class TransactionUpdate(generics.UpdateAPIView):
@@ -56,7 +58,11 @@ class TransactionUpdate(generics.UpdateAPIView):
     http_method_names = ["patch", "options"]
 
     def get_queryset(self):
-        return Transaction.objects.filter(owner=self.request.user)
+        return Transaction.objects.select_for_update().filter(owner=self.request.user)
+
+    @transaction.atomic
+    def patch(self, request, *args, **kwargs):
+        return super().patch(request, *args, **kwargs)
 
 
 def shift_month(month, offset):
@@ -91,6 +97,7 @@ class MonthlyRecurrenceCreate(APIView):
         end = fields.pop("repeat_until")
         start = fields.pop("date")
         payload = dict(serializer.data)
+        payload.pop("monthly_recurrence", None)
         recurrence, created = MonthlyRecurrence.objects.get_or_create(
             owner=request.user, request_id=request_id, defaults={"payload": payload},
         )
@@ -113,6 +120,64 @@ class MonthlyRecurrenceCreate(APIView):
                 ))
         Transaction.objects.bulk_create(rows)
         return Response({"count": len(rows)}, status=status.HTTP_201_CREATED)
+
+
+class RecurrencePeriodSerializer(serializers.Serializer):
+    from_date = serializers.DateField()
+
+    def validate_from_date(self, value):
+        if value < localdate():
+            raise ValidationError("Informe hoje ou uma data futura.")
+        return value
+
+
+class RecurrenceChangeSerializer(RecurrencePeriodSerializer):
+    action = serializers.ChoiceField(choices=["update", "cancel"])
+    confirmed_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=120)
+    amount = serializers.DecimalField(
+        max_digits=14, decimal_places=2, min_value=Decimal("0.01"), required=False,
+    )
+
+    def validate(self, attrs):
+        if attrs["action"] == "update" and "amount" not in attrs:
+            raise ValidationError({"amount": "Informe o novo valor."})
+        return attrs
+
+
+class RecurrenceManage(APIView):
+    def get(self, request, pk):
+        recurrence = get_object_or_404(MonthlyRecurrence, pk=pk, owner=request.user)
+        fields = RecurrencePeriodSerializer(data={
+            "from_date": request.query_params.get("from_date"),
+        })
+        fields.is_valid(raise_exception=True)
+        rows = recurrence.transaction_set.filter(
+            owner=request.user, date__gte=fields.validated_data["from_date"],
+        ).order_by("date", "id")
+        return Response({"occurrences": TransactionSerializer(rows, many=True).data})
+
+    @transaction.atomic
+    def post(self, request, pk):
+        recurrence = get_object_or_404(
+            MonthlyRecurrence.objects.select_for_update(), pk=pk, owner=request.user,
+        )
+        fields = RecurrenceChangeSerializer(data=request.data)
+        fields.is_valid(raise_exception=True)
+        data = fields.validated_data
+        rows = Transaction.objects.filter(
+            owner=request.user, monthly_recurrence=recurrence, date__gte=data["from_date"],
+        )
+        ids = list(rows.select_for_update().values_list("id", flat=True))
+        if set(ids) != set(data["confirmed_ids"]):
+            return Response(
+                {"detail": "As ocorrências mudaram. Consulte o período novamente."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if data["action"] == "cancel":
+            rows.filter(id__in=ids).delete()
+        else:
+            rows.filter(id__in=ids).update(amount=data["amount"])
+        return Response({"count": len(ids)})
 
 
 class ExpenseComparison(APIView):

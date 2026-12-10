@@ -85,6 +85,9 @@ jobs:
           docker compose cp web:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/caddy-root.crt"
           python .github/scripts/smoke_production.py "$RUNNER_TEMP/caddy-root.crt"
 
+      - name: Restaurar e conferir o backup automático
+        run: python .github/scripts/smoke_backup.py
+
       - name: Remover os recursos desta execução
         if: always()
         run: docker compose down --volumes

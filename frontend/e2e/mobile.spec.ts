@@ -44,4 +44,27 @@ test('consulta de saldo e edição de ocorrência no celular', async ({ page }) 
   await expect(page.getByText(/^-R\$\s*120,00$/)).toBeVisible();
   await expect(page.getByText(/^-R\$\s*100,00$/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await page.getByRole('link', { name: 'Gastos' }).tap();
+  await first.getByRole('button', { name: 'Editar Aluguel E2E' }).tap();
+  await page.getByRole('button', { name: 'Gerenciar série' }).tap();
+  await page.getByLabel('Novo valor por ocorrência (R$)').fill('150');
+  await page.getByRole('button', { name: 'Revisar ocorrências' }).tap();
+  await expect(page.getByText(/2 ocorrência\(s\) a partir de/)).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmar alteração da série' }).tap();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Planejamento' }).tap();
+  await expect(page.getByText(/^-R\$\s*150,00$/)).toHaveCount(2);
+
+  await page.getByRole('link', { name: 'Gastos' }).tap();
+  await first.getByRole('button', { name: 'Editar Aluguel E2E' }).tap();
+  await page.getByRole('button', { name: 'Gerenciar série' }).tap();
+  await page.getByLabel('A partir de', { exact: true }).fill(lastDate);
+  await page.getByLabel('Ação na série').selectOption('cancel');
+  await page.getByRole('button', { name: 'Revisar ocorrências' }).tap();
+  await expect(page.getByText(/1 ocorrência\(s\) a partir de/)).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmar encerramento da série' }).tap();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Planejamento' }).tap();
+  await expect(page.getByText(/^-R\$\s*150,00$/)).toHaveCount(1);
 });

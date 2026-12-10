@@ -75,6 +75,8 @@ O Planejamento usa `GET /api/v1/planner/` para mostrar receitas, despesas e resu
 
 Marque **Repetir mensalmente** no cadastro e informe a data-limite para repetir uma receita ou despesa. A API `POST /api/v1/transactions/recurrences/` recebe os mesmos campos do cadastro, mais `repeat_until` e `request_id` (UUID da solicitação). Ela registra as ocorrências de uma vez, em até 120 meses de calendário, usando o dia da primeira data ou o último dia de cada mês mais curto. A data-limite é inclusiva. Reenviar o mesmo pedido com o mesmo UUID preserva a série já registrada. Cada ocorrência pode ser editada pela tela de lançamentos.
 
+Na edição de uma ocorrência, **Gerenciar série** permite mudar o valor ou encerrar os lançamentos a partir de hoje ou de uma data futura. A revisão mostra as datas e os valores afetados antes da confirmação. Encerrar remove as ocorrências no período selecionado. A API valida o titular e os identificadores das ocorrências confirmadas, e mantém o identificador original para impedir recriação por reenvio do cadastro.
+
 Metas são salvas por conta no PostgreSQL. Use `GET /api/v1/goals/` para listar, `POST /api/v1/goals/` para criar e `PATCH /api/v1/goals/<id>/` para atualizar. Os campos editáveis são `name`, `target` e `current`. A API calcula `remaining` e `progress` a partir do valor acumulado informado pelo usuário.
 
 A CI também compila o frontend, executa o lint e valida o fluxo de login, lançamentos, simulação e troca de conta no Chromium contra a API e o PostgreSQL isolados daquela execução.
@@ -96,4 +98,13 @@ docker compose --env-file .env.production -f compose.production.yaml exec api py
 
 O HSTS dura uma hora e vale para o domínio configurado. Os avisos `security.W005` e `security.W021` correspondem à política de subdomínios e à lista de preload de navegadores.
 
-Para verificar a recuperação do PostgreSQL, gere um arquivo em formato customizado com `pg_dump -Fc` e use `pg_restore --exit-on-error` em um banco vazio e separado. Compare com a origem a quantidade de lançamentos, o total dos valores, o número de ocorrências vinculadas a séries e a quantidade de metas. Guarde o arquivo de backup fora do repositório, em armazenamento com acesso restrito.
+O serviço `backup` gera um arquivo `pg_dump` em formato customizado na inicialização e a cada 24 horas. A retenção padrão é de 14 dias, configurável em `BACKUP_RETENTION_DAYS`. O diretório é definido em `FINPILOT_BACKUP_DIR`, com padrão `./backups`, ignorado pelo Git. Cada arquivo recebe um SHA-256. O serviço publica o dump após validar seu catálogo e só remove cópias vencidas após uma nova cópia bem-sucedida. Falhas são registradas no log e uma nova tentativa ocorre após cinco minutos. O healthcheck falha quando a última cópia tem mais de 26 horas.
+
+Configure o diretório de destino em armazenamento persistente. Para proteção contra perda do servidor, configure também a replicação desse diretório para armazenamento externo. O destino e suas credenciais dependem da infraestrutura escolhida.
+
+```powershell
+docker compose --env-file .env.production -f compose.production.yaml exec -T backup python3 /opt/backup.py once
+docker compose --env-file .env.production -f compose.production.yaml logs --tail 20 backup
+```
+
+A CI gera um backup com dados fictícios, restaura em um banco vazio separado e compara registros completos de usuários, lançamentos, séries, metas e sessões. A verificação também confere o SHA-256 e a remoção de uma cópia vencida. Para recuperar dados reais, use `pg_restore --exit-on-error --no-owner` em um banco vazio e valide o resultado antes de trocar a conexão da aplicação.

@@ -24,6 +24,7 @@ dist/
 *.db-journal
 *.sqlite
 *.sqlite-journal
+/backups/
 
 # Logs
 npm-debug.log*

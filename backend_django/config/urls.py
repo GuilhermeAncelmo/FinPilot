@@ -6,7 +6,8 @@ from .goals import GoalList, GoalUpdate
 from .session_views import CsrfView, LoginView, LogoutView, SessionView
 from .views import HealthView
 from .transactions import (
-    Dashboard, ExpenseComparison, FuturePlanner, MonthlyRecurrenceCreate, TransactionList, TransactionUpdate,
+    Dashboard, ExpenseComparison, FuturePlanner, MonthlyRecurrenceCreate, RecurrenceManage,
+    TransactionList, TransactionUpdate,
 )
 
 
@@ -21,6 +22,10 @@ urlpatterns = [
         name="monthly-recurrences",
     ),
     path("api/v1/transactions/<uuid:pk>/", never_cache(TransactionUpdate.as_view()), name="transaction-update"),
+    path(
+        "api/v1/transactions/recurrences/<int:pk>/",
+        never_cache(RecurrenceManage.as_view()), name="recurrence-manage",
+    ),
     path("api/v1/dashboard/", never_cache(Dashboard.as_view()), name="dashboard"),
     path("api/v1/planner/", never_cache(FuturePlanner.as_view()), name="future-planner"),
     path("sessao/", never_cache(TemplateView.as_view(template_name="session.html")), name="session-page"),

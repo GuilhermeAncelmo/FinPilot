@@ -56,6 +56,29 @@ services:
       timeout: 3s
       retries: 15
 
+  backup:
+    build: ./ops/backup
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-finpilot}
+      PGUSER: ${POSTGRES_USER:-finpilot}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD no ambiente de produção}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ${FINPILOT_BACKUP_DIR:-./backups}:/backups
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD", "python3", "/opt/backup.py", "health"]
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
   web:
     build: ./frontend
     restart: unless-stopped

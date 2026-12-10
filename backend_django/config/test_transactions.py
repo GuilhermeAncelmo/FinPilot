@@ -125,6 +125,50 @@ class TransactionTests(TestCase):
                 self.assertIn("repeat_until", response.json())
         self.assertEqual(self.client.get(self.url).json()["count"], 0)
 
+    @patch("config.transactions.localdate", return_value=date(2026, 2, 1))
+    def test_future_series_changes_preserve_history_and_cancellation_survives_retry(self, _localdate):
+        from .models import MonthlyRecurrence, Transaction
+
+        payload = {
+            "description": "Aluguel", "amount": "100.00", "date": "2026-01-31",
+            "type": "EXPENSE", "repeat_until": "2026-04-30", "request_id": str(uuid4()),
+        }
+        headers = {"HTTP_X_CSRFTOKEN": self.csrf}
+        create_url = f"{self.url}recurrences/"
+        self.assertEqual(self.client.post(create_url, payload, format="json", **headers).status_code, 201)
+        recurrence = MonthlyRecurrence.objects.get(owner=self.owner)
+        url = f"{create_url}{recurrence.pk}/"
+        preview = self.client.get(url, {"from_date": "2026-02-01"})
+        self.assertEqual(len(preview.json()["occurrences"]), 3)
+        ids = [item["id"] for item in preview.json()["occurrences"]]
+        fields = {"action": "update", "from_date": "2026-02-01", "confirmed_ids": ids, "amount": "120.00"}
+        self.assertEqual(self.client.post(url, fields, format="json").status_code, 403)
+        self.assertEqual(self.client.post(url, fields, format="json", **headers).status_code, 200)
+        self.assertEqual(
+            list(Transaction.objects.order_by("date").values_list("amount", flat=True)),
+            [100, 120, 120, 120],
+        )
+        self.assertEqual(self.client.get(url, {"from_date": "2026-01-31"}).status_code, 400)
+        invalid = {**fields, "from_date": "2026-01-31"}
+        self.assertEqual(self.client.post(url, invalid, format="json", **headers).status_code, 400)
+        cancel = {"action": "cancel", "from_date": "2026-03-01", "confirmed_ids": ids}
+        self.assertEqual(self.client.post(url, cancel, format="json", **headers).status_code, 409)
+        cancel["confirmed_ids"] = [str(uuid4()), str(uuid4())]
+        self.assertEqual(self.client.post(url, cancel, format="json", **headers).status_code, 409)
+        cancel["confirmed_ids"] = ids[1:]
+        self.assertEqual(self.client.post(url, cancel, format="json", **headers).json(), {"count": 2})
+        self.assertEqual(self.client.post(url, cancel, format="json", **headers).status_code, 409)
+        self.assertEqual(self.client.post(create_url, payload, format="json", **headers).status_code, 200)
+        self.assertEqual(Transaction.objects.count(), 2)
+
+        other = APIClient()
+        other.force_login(get_user_model().objects.create_user(username="other"))
+        self.assertEqual(other.get(url, {"from_date": "2026-02-01"}).status_code, 404)
+        self.assertEqual(other.post(url, fields, format="json").status_code, 404)
+        # The public transaction endpoint must never accept a supplied series identifier.
+        unlinked = self.post_transaction(monthly_recurrence=recurrence.pk).json()
+        self.assertIsNone(unlinked["monthly_recurrence"])
+
     def test_update_is_owner_scoped_and_validates_changes(self):
         transaction = self.post_transaction(type="EXPENSE").json()
         url = f"{self.url}{transaction['id']}/"

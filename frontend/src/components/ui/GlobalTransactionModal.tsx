@@ -3,6 +3,7 @@ import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
 import { useTransactionModal } from '../../contexts/useTransactionModal';
+import { RecurrenceManager } from './RecurrenceManager';
 
 export const GlobalTransactionModal = () => {
   const { isOpen, type, transaction } = useTransactionModal();
@@ -175,6 +176,7 @@ function TransactionForm({ initialType, transaction }: {
             </button>
           </div>
         </form>
+        {transaction?.monthly_recurrence && <RecurrenceManager transaction={transaction} />}
       </motion.div>
     </div>
   );

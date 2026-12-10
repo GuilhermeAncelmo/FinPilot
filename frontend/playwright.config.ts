@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: './e2e',
   use: { baseURL: 'http://127.0.0.1:5179' },
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 5179 --strictPort',
+    command: 'npm run dev -- --host 127.0.0.1 --port 5179 --strictPort --bypass-lock',
     url: 'http://127.0.0.1:5179',
   },
 });
