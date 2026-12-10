@@ -69,7 +69,9 @@ Abra a URL exibida pelo Vite e entre com o usuário Django. O Vite encaminha `/a
 | `PATCH /api/v1/transactions/<id>/` | Atualiza descrição, valor, data, categoria e indicador fixo de um lançamento da sessão. Exige CSRF. |
 | `GET /api/v1/dashboard/?month=AAAA-MM` | Retorna os totais do mês, até dez lançamentos recentes e o histórico mensal de receitas e despesas dos últimos seis meses até o mês selecionado. |
 
-O simulador calcula o resultado do mês corrente após uma compra à vista. Insights compara as despesas por categoria nos dois últimos meses completos do calendário, com base nos registros do titular. A rota `GET /api/v1/insights/expenses/` retorna os períodos, os dois totais e a diferença em reais. Lançamentos antigos sem categoria aparecem como “Sem categoria”. O Planner exibe exemplos fictícios.
+O simulador calcula o resultado do mês corrente após uma compra à vista. Insights compara as despesas por categoria nos dois últimos meses completos do calendário, com base nos registros do titular. A rota `GET /api/v1/insights/expenses/` retorna os períodos, os dois totais e a diferença em reais. Lançamentos antigos sem categoria aparecem como “Sem categoria”.
+
+O Planejamento usa `GET /api/v1/planner/` para mostrar receitas, despesas e resultado dos meses com lançamentos cadastrados entre o início do próximo mês e o fim do quarto mês seguinte ao atual. Para programar um lançamento, informe uma data nesse período ao cadastrá-lo. Cada lançamento entra no mês de sua data, inclusive quando estiver marcado como fixo.
 
 Metas são salvas por conta no PostgreSQL. Use `GET /api/v1/goals/` para listar, `POST /api/v1/goals/` para criar e `PATCH /api/v1/goals/<id>/` para atualizar. Os campos editáveis são `name`, `target` e `current`. A API calcula `remaining` e `progress` a partir do valor acumulado informado pelo usuário.
 

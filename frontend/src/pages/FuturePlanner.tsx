@@ -1,72 +1,62 @@
+import { formatMoney } from '../api';
 import { GlassCard } from '../components/ui/GlassCard';
-import { Calendar as CalendarIcon, TrendingUp, AlertCircle } from 'lucide-react';
+import { useFinanceData } from '../useFinanceData';
 
-const months = [
-  { name: 'Maio', income: 3500, expense: 2700, balance: 800 },
-  { name: 'Junho', income: 3500, expense: 3900, balance: -400, warning: true },
-  { name: 'Julho', income: 4200, expense: 3100, balance: 1100 },
-  { name: 'Agosto', income: 3500, expense: 2900, balance: 600 },
-];
+interface PlannerData {
+  months: { month: string; income: string; expenses: string; balance: string }[];
+}
+
+const monthLabel = new Intl.DateTimeFormat('pt-BR', {
+  month: 'long', year: 'numeric', timeZone: 'UTC',
+});
 
 export const FuturePlanner = () => {
+  const data = useFinanceData<PlannerData>('planner/');
+
   return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="text-3xl font-bold">Planner Futuro</h2>
-        <p className="text-secondary mt-1">Demonstração com projeções e alertas fictícios.</p>
-      </div>
+    <div className="space-y-6">
+      <header>
+        <h2 className="text-3xl font-bold">Planejamento</h2>
+        <p className="mt-1 text-secondary">
+          Receitas e despesas já cadastradas para os próximos quatro meses completos.
+        </p>
+      </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {months.map((month, index) => (
-          <GlassCard key={month.name} delay={index * 0.1} className={month.warning ? 'border-brand-red/30' : ''}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-bold">{month.name}</h3>
-              <CalendarIcon size={20} className="text-secondary" />
-            </div>
-            
-            <div className="space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-secondary">Previsto</span>
-                <span className="text-brand-green font-medium">+R$ {month.income}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-secondary">Gastos</span>
-                <span className="text-brand-red font-medium">-R$ {month.expense}</span>
-              </div>
-              <div className="pt-3 border-t border-border flex justify-between items-center">
-                <span className="font-bold">Saldo</span>
-                <div className="flex items-center gap-2">
-                  <span className={`text-lg font-bold ${month.balance >= 0 ? 'text-text' : 'text-brand-red'}`}>
-                    {month.balance >= 0 ? '+' : ''}R$ {month.balance}
-                  </span>
-                  {month.warning && <AlertCircle size={18} className="text-brand-red animate-pulse" />}
+      {data === undefined && <p role="status">Carregando planejamento…</p>}
+      {data === null && <p role="alert">Não foi possível carregar o planejamento.</p>}
+      {data?.months.length === 0 && (
+        <p className="text-secondary">
+          Nenhum lançamento previsto no período. Use “Nova transação” e informe uma data no período para começar.
+        </p>
+      )}
+
+      {data && data.months.length > 0 && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {data.months.map(month => (
+            <GlassCard key={month.month} className={month.balance.startsWith('-') ? 'border-brand-red/30' : ''}>
+              <h3 className="mb-4 text-lg font-bold first-letter:uppercase">
+                {monthLabel.format(new Date(month.month + '-01T00:00:00Z'))}
+              </h3>
+              <dl className="space-y-3 text-sm">
+                <div className="flex flex-wrap justify-between gap-x-2">
+                  <dt className="text-secondary">Receitas</dt>
+                  <dd className="text-brand-green">{formatMoney(month.income)}</dd>
                 </div>
-              </div>
-            </div>
-
-            {month.warning && (
-              <div className="mt-4 p-3 bg-brand-red/10 rounded-lg text-xs text-brand-red font-medium">
-                ⚠️ Atenção: Saldo negativo previsto. Considere adiar compras não essenciais.
-              </div>
-            )}
-          </GlassCard>
-        ))}
-      </div>
-
-      <GlassCard className="bg-brand-blue/5 border-brand-blue/20">
-        <div className="flex flex-col md:flex-row items-center gap-6">
-          <div className="w-16 h-16 bg-brand-blue/20 rounded-2xl flex items-center justify-center shrink-0">
-            <TrendingUp className="text-brand-blue" size={32} />
-          </div>
-          <div>
-            <h4 className="text-lg font-bold">Insight do Planejador</h4>
-            <p className="text-secondary mt-1">
-              Seu padrão atual gera uma economia média de **R$ 9.200/ano**. 
-              Em Junho, o aumento de despesas é pontual (IPVA/Seguro). Você tem reserva suficiente para cobrir o déficit sem impactar metas de longo prazo.
-            </p>
-          </div>
+                <div className="flex flex-wrap justify-between gap-x-2">
+                  <dt className="text-secondary">Despesas</dt>
+                  <dd className="text-brand-red">{formatMoney(month.expenses)}</dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-2 border-t border-border pt-3 font-bold">
+                  <dt>Resultado previsto</dt>
+                  <dd className={month.balance.startsWith('-') ? 'text-brand-red' : ''}>
+                    {formatMoney(month.balance)}
+                  </dd>
+                </div>
+              </dl>
+            </GlassCard>
+          ))}
         </div>
-      </GlassCard>
+      )}
     </div>
   );
 };

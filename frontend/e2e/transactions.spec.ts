@@ -79,8 +79,21 @@ test('saldo mensal, compra à vista, edição e isolamento entre contas', async 
   await page.reload();
   await expect(progress).toHaveAttribute('aria-valuenow', '100');
 
+  await page.getByRole('link', { name: 'Planejamento' }).click();
+  await expect(page.getByText(/Nenhum lançamento previsto no período/)).toBeVisible();
+  const nextMonth = new Date(currentMonth + '-01T00:00:00Z');
+  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+  await page.getByRole('button', { name: 'Nova transação' }).click();
+  await page.getByLabel('Descrição', { exact: true }).fill('E2E Despesa futura');
+  await page.getByLabel('Valor (R$)', { exact: true }).fill('75');
+  await page.getByLabel('Data', { exact: true }).fill(nextMonth.toISOString().slice(0, 10));
+  await page.getByRole('button', { name: 'Confirmar Lançamento' }).click();
+  await expect(page.getByText(/^-R\$\s*75,00$/)).toBeVisible();
+
   await page.getByRole('button', { name: 'Sair' }).click();
   await login('e2e-other');
+  await expect(page.getByText(/Nenhum lançamento previsto no período/)).toBeVisible();
+  await page.getByRole('link', { name: 'Metas' }).click();
   await expect(page.getByText('Você ainda não tem metas cadastradas.')).toBeVisible();
   await page.goto('/');
   await expect(page.getByText('Nenhum lançamento neste mês.')).toBeVisible();

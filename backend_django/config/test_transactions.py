@@ -1,3 +1,6 @@
+from datetime import date
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -26,9 +29,6 @@ class TransactionTests(TestCase):
         )
 
     def test_expenses_compare_completed_months_across_year_boundary(self):
-        from datetime import date
-        from unittest.mock import patch
-
         url = "/api/v1/insights/expenses/"
         self.assertEqual(APIClient().get(url).status_code, 403)
         with patch("config.transactions.localdate", return_value=date(2026, 2, 15)):
@@ -44,6 +44,30 @@ class TransactionTests(TestCase):
             ])
             self.client.force_login(get_user_model().objects.create_user(username="second"))
             self.assertEqual(self.client.get(url).json()["categories"], [])
+
+    @patch("config.transactions.localdate", return_value=date(2026, 11, 18))
+    def test_planner_groups_future_months_for_the_session_owner(self, _localdate):
+        url = "/api/v1/planner/"
+        self.assertEqual(APIClient().get(url).status_code, 403)
+        for fields in (
+            {"date": "2026-11-30", "amount": "200.00"},
+            {"date": "2026-12-01", "amount": "0.10", "fixed": True},
+            {"date": "2026-12-31", "amount": "0.20"},
+            {"date": "2026-12-31", "amount": "0.40", "type": "EXPENSE"},
+            {"date": "2027-03-31", "amount": "10.00", "type": "EXPENSE"},
+            {"date": "2027-04-01", "amount": "300.00"},
+        ):
+            self.assertEqual(self.post_transaction(**fields).status_code, 201)
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"months": [
+            {"month": "2026-12", "income": "0.30", "expenses": "0.40", "balance": "-0.10"},
+            {"month": "2027-03", "income": "0.00", "expenses": "10.00", "balance": "-10.00"},
+        ]})
+
+        self.client.force_login(get_user_model().objects.create_user(username="second"))
+        self.assertEqual(self.client.get(url).json(), {"months": []})
 
     def test_update_is_owner_scoped_and_validates_changes(self):
         transaction = self.post_transaction(type="EXPENSE").json()

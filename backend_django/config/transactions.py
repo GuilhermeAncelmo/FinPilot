@@ -84,6 +84,34 @@ class ExpenseComparison(APIView):
         })
 
 
+class FuturePlanner(APIView):
+    def get(self, request):
+        start = shift_month(localdate(), 1)
+        end = shift_month(start, 4)
+        groups = (
+            Transaction.objects.filter(owner=request.user, date__gte=start, date__lt=end)
+            .annotate(month=TruncMonth("date"))
+            .values("month", "type")
+            .annotate(total=Sum("amount"))
+            .order_by("month")
+        )
+        totals = defaultdict(dict)
+        for group in groups:
+            totals[group["month"]][group["type"]] = group["total"]
+
+        months = []
+        for month, amounts in totals.items():
+            income = amounts.get(Transaction.Type.INCOME, Decimal(0))
+            expenses = amounts.get(Transaction.Type.EXPENSE, Decimal(0))
+            months.append({
+                "month": month.isoformat()[:7],
+                "income": format(income, ".2f"),
+                "expenses": format(expenses, ".2f"),
+                "balance": format(income - expenses, ".2f"),
+            })
+        return Response({"months": months})
+
+
 class Dashboard(APIView):
     def get(self, request):
         key = request.query_params.get("month", localdate().isoformat()[:7])
