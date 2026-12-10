@@ -44,6 +44,7 @@ pnpm-debug.log*
 /.env
 /.env.*
 !/.env.example
+!/.env.production.example
 /backend_django/.venv/
 __pycache__/
 *.py[cod]

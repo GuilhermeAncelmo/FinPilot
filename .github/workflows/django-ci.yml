@@ -54,3 +54,37 @@ jobs:
       - name: Remover os recursos desta execução
         if: always()
         run: docker compose down --volumes
+
+  production:
+    name: Implantação em HTTPS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: compose.production.yaml
+      COMPOSE_PROJECT_NAME: finpilot-https-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_ENV_FILES: .env.production.example
+      FINPILOT_SMOKE_PASSWORD: finpilot-e2e-local
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Gerar valores para o ambiente efêmero
+        run: |
+          echo "DJANGO_SECRET_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Construir e iniciar a implantação
+        run: docker compose up --build --wait --wait-timeout 90
+
+      - name: Validar configuração e sessão HTTPS
+        run: |
+          docker compose exec -T api python manage.py check --deploy --fail-level ERROR
+          docker compose exec -T -e FINPILOT_SMOKE_PASSWORD api python manage.py shell -c "import os; from django.contrib.auth import get_user_model; get_user_model().objects.create_user('e2e-proxy', password=os.environ['FINPILOT_SMOKE_PASSWORD'])"
+          docker compose cp web:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/caddy-root.crt"
+          python .github/scripts/smoke_production.py "$RUNNER_TEMP/caddy-root.crt"
+
+      - name: Remover os recursos desta execução
+        if: always()
+        run: docker compose down --volumes

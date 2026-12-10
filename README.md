@@ -83,6 +83,17 @@ O backend Express em `backend/` e seu SQLite contêm a implementação anterior.
 
 ## Configuração para implantação
 
-O Compose deste passo é voltado ao desenvolvimento local. Fora dele, o Django assume `FINPILOT_ENV=production` por padrão, exige uma chave forte, hosts explícitos em `DJANGO_ALLOWED_HOSTS` e uma conexão PostgreSQL configurada por variáveis de ambiente. Esse modo desativa o debug, redireciona para HTTPS e usa cookies seguros. A configuração de um servidor de produção e da terminação TLS pertence à etapa de implantação.
+O arquivo [compose.production.yaml](compose.production.yaml) executa o frontend compilado em Caddy, o Django em Gunicorn e o PostgreSQL em uma rede interna. Caddy serve o site e a API na mesma origem por HTTPS. Apenas Caddy publica portas. A instância de produção usa seu próprio volume de banco.
+
+Copie `.env.production.example` para `.env.production` e preencha `DJANGO_SECRET_KEY` (ao menos 50 caracteres aleatórios) e `POSTGRES_PASSWORD`. Os valores de exemplo deixam o serviço em loopback com um certificado emitido pela CA local do Caddy. Para acesso fora do servidor, configure `FINPILOT_HOST` com o domínio e `FINPILOT_BIND_IP` com o endereço da interface autorizada. O Caddy pode obter um certificado público quando o DNS aponta para o servidor e o emissor consegue alcançar a porta de validação.
+
+```powershell
+docker compose --env-file .env.production -f compose.production.yaml config --quiet
+docker compose --env-file .env.production -f compose.production.yaml up -d --build --wait
+docker compose --env-file .env.production -f compose.production.yaml exec -T api python manage.py check --deploy
+docker compose --env-file .env.production -f compose.production.yaml exec api python manage.py createsuperuser
+```
+
+O HSTS dura uma hora e vale para o domínio configurado. Os avisos `security.W005` e `security.W021` correspondem à política de subdomínios e à lista de preload de navegadores.
 
 Para verificar a recuperação do PostgreSQL, gere um arquivo em formato customizado com `pg_dump -Fc` e use `pg_restore --exit-on-error` em um banco vazio e separado. Compare com a origem a quantidade de lançamentos, o total dos valores, o número de ocorrências vinculadas a séries e a quantidade de metas. Guarde o arquivo de backup fora do repositório, em armazenamento com acesso restrito.
