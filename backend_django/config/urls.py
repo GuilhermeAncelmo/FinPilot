@@ -5,7 +5,9 @@ from django.views.generic import TemplateView
 from .goals import GoalList, GoalUpdate
 from .session_views import CsrfView, LoginView, LogoutView, SessionView
 from .views import HealthView
-from .transactions import Dashboard, ExpenseComparison, FuturePlanner, TransactionList, TransactionUpdate
+from .transactions import (
+    Dashboard, ExpenseComparison, FuturePlanner, MonthlyRecurrenceCreate, TransactionList, TransactionUpdate,
+)
 
 
 urlpatterns = [
@@ -13,6 +15,11 @@ urlpatterns = [
     path("api/v1/goals/<uuid:pk>/", never_cache(GoalUpdate.as_view()), name="goal-update"),
     path("api/v1/insights/expenses/", never_cache(ExpenseComparison.as_view()), name="expense-comparison"),
     path("api/v1/transactions/", never_cache(TransactionList.as_view()), name="transactions"),
+    path(
+        "api/v1/transactions/recurrences/",
+        never_cache(MonthlyRecurrenceCreate.as_view()),
+        name="monthly-recurrences",
+    ),
     path("api/v1/transactions/<uuid:pk>/", never_cache(TransactionUpdate.as_view()), name="transaction-update"),
     path("api/v1/dashboard/", never_cache(Dashboard.as_view()), name="dashboard"),
     path("api/v1/planner/", never_cache(FuturePlanner.as_view()), name="future-planner"),

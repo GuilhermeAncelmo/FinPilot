@@ -40,7 +40,7 @@ jobs:
       - name: Iniciar API e criar usuários no banco efêmero da CI
         run: |
           docker compose up -d --wait api
-          docker compose exec -T api python manage.py shell -c "from django.contrib.auth import get_user_model; [get_user_model().objects.create_user(name, password='finpilot-e2e-local') for name in ('e2e-owner', 'e2e-other')]"
+          docker compose exec -T api python manage.py shell -c "from django.contrib.auth import get_user_model; [get_user_model().objects.create_user(name, password='finpilot-e2e-local') for name in ('e2e-owner', 'e2e-other', 'e2e-mobile')]"
 
       - name: Validar frontend e fluxo no Chromium
         working-directory: frontend

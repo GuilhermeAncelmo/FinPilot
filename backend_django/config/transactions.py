@@ -1,18 +1,20 @@
 import re
+from calendar import monthrange
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils.timezone import localdate
-from rest_framework import generics, serializers
+from rest_framework import generics, serializers, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Transaction
+from .models import MonthlyRecurrence, Transaction
 
 
 class TransactionSerializer(serializers.ModelSerializer):
@@ -60,6 +62,57 @@ class TransactionUpdate(generics.UpdateAPIView):
 def shift_month(month, offset):
     year, index = divmod(month.year * 12 + month.month - 1 + offset, 12)
     return date(year, index + 1, 1)
+
+
+class MonthlyRecurrenceSerializer(TransactionSerializer):
+    repeat_until = serializers.DateField()
+    request_id = serializers.UUIDField()
+
+    class Meta(TransactionSerializer.Meta):
+        fields = [*TransactionSerializer.Meta.fields, "repeat_until", "request_id"]
+
+    def validate(self, attrs):
+        start = attrs["date"]
+        end = attrs["repeat_until"]
+        if end < start:
+            raise ValidationError({"repeat_until": "O fim deve ser igual ou posterior à primeira data."})
+        if (end.year - start.year) * 12 + end.month - start.month >= 120:
+            raise ValidationError({"repeat_until": "A repetição aceita até 120 meses de calendário."})
+        return attrs
+
+
+class MonthlyRecurrenceCreate(APIView):
+    @transaction.atomic
+    def post(self, request):
+        serializer = MonthlyRecurrenceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        fields = dict(serializer.validated_data)
+        request_id = fields.pop("request_id")
+        end = fields.pop("repeat_until")
+        start = fields.pop("date")
+        payload = dict(serializer.data)
+        recurrence, created = MonthlyRecurrence.objects.get_or_create(
+            owner=request.user, request_id=request_id, defaults={"payload": payload},
+        )
+        if not created:
+            if recurrence.payload != payload:
+                return Response(
+                    {"detail": "Esta solicitação já foi usada com outros dados."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            return Response({"count": recurrence.transaction_set.count()})
+
+        month_count = (end.year - start.year) * 12 + end.month - start.month + 1
+        rows = []
+        for offset in range(month_count):
+            month = shift_month(start, offset)
+            due = month.replace(day=min(start.day, monthrange(month.year, month.month)[1]))
+            if due <= end:
+                rows.append(Transaction(
+                    owner=request.user, monthly_recurrence=recurrence, date=due, **fields,
+                ))
+        Transaction.objects.bulk_create(rows)
+        return Response({"count": len(rows)}, status=status.HTTP_201_CREATED)
 
 
 class ExpenseComparison(APIView):

@@ -1,5 +1,5 @@
 import { patch, post, today, type Transaction, type TransactionInput, type TransactionType } from '../../api';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
 import { useTransactionModal } from '../../contexts/useTransactionModal';
@@ -21,18 +21,26 @@ function TransactionForm({ initialType, transaction }: {
   const [amount, setAmount] = useState(transaction?.amount ?? '');
   const [date, setDate] = useState(() => transaction?.date ?? today());
   const [isFixed, setIsFixed] = useState(transaction?.fixed ?? false);
+  const [repeatMonthly, setRepeatMonthly] = useState(false);
+  const [repeatUntil, setRepeatUntil] = useState('');
+  const recurrenceRequestId = useRef<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const saveTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!amount || !description) return;
+    if (!amount || !description || isSubmitting) return;
 
     setIsSubmitting(true);
     setError('');
     try {
       const fields = { description, category, amount, fixed: isFixed, date } satisfies Omit<TransactionInput, 'type'>;
       if (transaction) await patch(`transactions/${transaction.id}/`, fields);
-      else await post('transactions/', { ...fields, type: modalType });
+      else if (repeatMonthly) {
+        recurrenceRequestId.current ??= crypto.randomUUID();
+        await post('transactions/recurrences/', {
+          ...fields, type: modalType, repeat_until: repeatUntil, request_id: recurrenceRequestId.current,
+        });
+      } else await post('transactions/', { ...fields, type: modalType });
       triggerRefresh();
       closeModal();
     } catch (err) {
@@ -133,6 +141,26 @@ function TransactionForm({ initialType, transaction }: {
               />
               <label htmlFor="fixed" className="text-sm text-secondary cursor-pointer">Lançamento Fixo (Aluguel, Salário, etc)</label>
             </div>
+
+          {!transaction && (
+            <div className="space-y-3">
+              <label className="flex min-h-11 items-center gap-3 text-sm text-secondary">
+                <input type="checkbox" checked={repeatMonthly} onChange={event => setRepeatMonthly(event.target.checked)}
+                  className="h-5 w-5 accent-brand-blue" />
+                Repetir mensalmente
+              </label>
+              {repeatMonthly && (
+                <div className="text-sm text-secondary">
+                  <label className="block">Repetir até
+                    <input type="date" required min={date} value={repeatUntil} aria-describedby="recurrence-date-hint"
+                      onChange={event => setRepeatUntil(event.target.value)}
+                      className="mt-1 w-full rounded-xl bg-white/5 px-4 py-2 text-white [color-scheme:dark]" />
+                  </label>
+                  <p id="recurrence-date-hint" className="mt-1">Usa o dia da primeira data ou o último dia dos meses mais curtos.</p>
+                </div>
+              )}
+            </div>
+          )}
 
           {error && <p role="alert">{error}</p>}
           <div className="pt-4">

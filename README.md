@@ -73,6 +73,8 @@ O simulador calcula o resultado do mês corrente após uma compra à vista. Insi
 
 O Planejamento usa `GET /api/v1/planner/` para mostrar receitas, despesas e resultado dos meses com lançamentos cadastrados entre o início do próximo mês e o fim do quarto mês seguinte ao atual. Para programar um lançamento, informe uma data nesse período ao cadastrá-lo. Cada lançamento entra no mês de sua data, inclusive quando estiver marcado como fixo.
 
+Marque **Repetir mensalmente** no cadastro e informe a data-limite para repetir uma receita ou despesa. A API `POST /api/v1/transactions/recurrences/` recebe os mesmos campos do cadastro, mais `repeat_until` e `request_id` (UUID da solicitação). Ela registra as ocorrências de uma vez, em até 120 meses de calendário, usando o dia da primeira data ou o último dia de cada mês mais curto. A data-limite é inclusiva. Reenviar o mesmo pedido com o mesmo UUID preserva a série já registrada. Cada ocorrência pode ser editada pela tela de lançamentos.
+
 Metas são salvas por conta no PostgreSQL. Use `GET /api/v1/goals/` para listar, `POST /api/v1/goals/` para criar e `PATCH /api/v1/goals/<id>/` para atualizar. Os campos editáveis são `name`, `target` e `current`. A API calcula `remaining` e `progress` a partir do valor acumulado informado pelo usuário.
 
 A CI também compila o frontend, executa o lint e valida o fluxo de login, lançamentos, simulação e troca de conta no Chromium contra a API e o PostgreSQL isolados daquela execução.
@@ -82,3 +84,5 @@ O backend Express em `backend/` e seu SQLite contêm a implementação anterior.
 ## Configuração para implantação
 
 O Compose deste passo é voltado ao desenvolvimento local. Fora dele, o Django assume `FINPILOT_ENV=production` por padrão, exige uma chave forte, hosts explícitos em `DJANGO_ALLOWED_HOSTS` e uma conexão PostgreSQL configurada por variáveis de ambiente. Esse modo desativa o debug, redireciona para HTTPS e usa cookies seguros. A configuração de um servidor de produção e da terminação TLS pertence à etapa de implantação.
+
+Para verificar a recuperação do PostgreSQL, gere um arquivo em formato customizado com `pg_dump -Fc` e use `pg_restore --exit-on-error` em um banco vazio e separado. Compare com a origem a quantidade de lançamentos, o total dos valores, o número de ocorrências vinculadas a séries e a quantidade de metas. Guarde o arquivo de backup fora do repositório, em armazenamento com acesso restrito.

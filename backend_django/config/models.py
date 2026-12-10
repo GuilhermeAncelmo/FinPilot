@@ -6,6 +6,17 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 
+class MonthlyRecurrence(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    payload = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "request_id"], name="unique_monthly_request_per_owner"),
+        ]
+
+
 class Transaction(models.Model):
     class Type(models.TextChoices):
         INCOME = "INCOME", "Receita"
@@ -20,6 +31,9 @@ class Transaction(models.Model):
                                  validators=[MinValueValidator(Decimal("0.01"))])
     fixed = models.BooleanField(default=False)
     category = models.CharField(max_length=100, blank=True)
+    monthly_recurrence = models.ForeignKey(
+        MonthlyRecurrence, null=True, blank=True, on_delete=models.SET_NULL,
+    )
 
     class Meta:
         ordering = ["-date", "-id"]

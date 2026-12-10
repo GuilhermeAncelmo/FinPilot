@@ -1,5 +1,6 @@
 from datetime import date
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -68,6 +69,61 @@ class TransactionTests(TestCase):
 
         self.client.force_login(get_user_model().objects.create_user(username="second"))
         self.assertEqual(self.client.get(url).json(), {"months": []})
+
+    @patch("config.transactions.localdate", return_value=date(2025, 12, 12))
+    def test_monthly_recurrence_creates_editable_occurrences_once(self, _localdate):
+        url = f"{self.url}recurrences/"
+        headers = {"HTTP_X_CSRFTOKEN": self.csrf}
+        payload = {
+            "description": "Aluguel",
+            "amount": "20.10",
+            "date": "2026-01-31",
+            "type": "EXPENSE",
+            "repeat_until": "2026-04-29",
+            "request_id": str(uuid4()),
+        }
+        self.assertEqual(self.client.post(url, payload, format="json").status_code, 403)
+        created = self.client.post(url, payload, format="json", **headers)
+        self.assertEqual(created.status_code, 201, created.json())
+        self.assertEqual(created.json(), {"count": 3})
+        self.assertEqual(self.client.post(url, payload, format="json", **headers).status_code, 200)
+        self.assertEqual(
+            self.client.post(url, {**payload, "amount": "5.00"}, format="json", **headers).status_code, 409,
+        )
+        occurrences = self.client.get(self.url).json()["results"]
+        self.assertEqual([row["date"] for row in occurrences], ["2026-03-31", "2026-02-28", "2026-01-31"])
+        response = self.client.patch(
+            f"{self.url}{occurrences[1]['id']}/", {"amount": "31.20"}, format="json", **headers,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.post(url, payload, format="json", **headers).status_code, 200)
+        months = self.client.get("/api/v1/planner/").json()["months"]
+        self.assertEqual(
+            [(month["month"], month["expenses"]) for month in months],
+            [("2026-01", "20.10"), ("2026-02", "31.20"), ("2026-03", "20.10")],
+        )
+
+        other = APIClient()
+        other.force_login(get_user_model().objects.create_user(username="second"))
+        self.assertEqual(other.get("/api/v1/planner/").json(), {"months": []})
+        self.assertEqual(other.post(url, payload, format="json").status_code, 201)
+        self.assertEqual(other.get(self.url).json()["count"], 3)
+
+    def test_monthly_recurrence_rejects_invalid_dates_without_creating_rows(self):
+        url = f"{self.url}recurrences/"
+        for end in ("2026-01-30", "2036-01-31"):
+            with self.subTest(end=end):
+                response = self.client.post(url, {
+                    "description": "Aluguel",
+                    "amount": "20.10",
+                    "date": "2026-01-31",
+                    "type": "EXPENSE",
+                    "repeat_until": end,
+                    "request_id": str(uuid4()),
+                }, format="json", HTTP_X_CSRFTOKEN=self.csrf)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("repeat_until", response.json())
+        self.assertEqual(self.client.get(self.url).json()["count"], 0)
 
     def test_update_is_owner_scoped_and_validates_changes(self):
         transaction = self.post_transaction(type="EXPENSE").json()
