@@ -196,6 +196,20 @@ class TransactionTests(TestCase):
             other.patch(url, {"amount": "1.00"}, format="json", HTTP_X_CSRFTOKEN=token).status_code, 404
         )
 
+    def test_delete_requires_owner_and_csrf_and_updates_dashboard(self):
+        transaction = self.post_transaction(amount="12.50").json()
+        url = f"{self.url}{transaction['id']}/"
+        other = APIClient(enforce_csrf_checks=True)
+        other.force_login(get_user_model().objects.create_user(username="other"))
+        other_csrf = other.get("/api/v1/auth/csrf/").json()["csrfToken"]
+
+        self.assertEqual(self.client.delete(url).status_code, 403)
+        self.assertEqual(other.delete(url, HTTP_X_CSRFTOKEN=other_csrf).status_code, 404)
+        self.assertEqual(self.client.delete(url, HTTP_X_CSRFTOKEN=self.csrf).status_code, 204)
+        self.assertEqual(self.client.get(self.url).json()["count"], 0)
+        self.assertEqual(self.client.get(self.dashboard_url, {"month": "2026-01"}).json()["summary"]["balance"], "0.00")
+        self.assertEqual(self.client.delete(url, HTTP_X_CSRFTOKEN=self.csrf).status_code, 404)
+
     def test_session_and_csrf_are_required(self):
         anonymous = APIClient()
         self.assertEqual(anonymous.get(self.url).status_code, 403)

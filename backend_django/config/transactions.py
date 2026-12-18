@@ -53,9 +53,9 @@ class TransactionUpdateSerializer(TransactionSerializer):
         read_only_fields = [*TransactionSerializer.Meta.read_only_fields, "type"]
 
 
-class TransactionUpdate(generics.UpdateAPIView):
+class TransactionUpdate(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = TransactionUpdateSerializer
-    http_method_names = ["patch", "options"]
+    http_method_names = ["patch", "delete", "options"]
 
     def get_queryset(self):
         return Transaction.objects.select_for_update().filter(owner=self.request.user)
@@ -63,6 +63,10 @@ class TransactionUpdate(generics.UpdateAPIView):
     @transaction.atomic
     def patch(self, request, *args, **kwargs):
         return super().patch(request, *args, **kwargs)
+
+    @transaction.atomic
+    def delete(self, request, *args, **kwargs):
+        return super().delete(request, *args, **kwargs)
 
 
 def shift_month(month, offset):

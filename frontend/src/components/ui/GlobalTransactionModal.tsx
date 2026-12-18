@@ -1,4 +1,4 @@
-import { patch, post, today, type Transaction, type TransactionInput, type TransactionType } from '../../api';
+import { patch, post, remove, today, type Transaction, type TransactionInput, type TransactionType } from '../../api';
 import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
@@ -26,6 +26,22 @@ function TransactionForm({ initialType, transaction }: {
   const [repeatUntil, setRepeatUntil] = useState('');
   const recurrenceRequestId = useRef<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const deleteTransaction = async () => {
+    if (!transaction || isSubmitting) return;
+    setIsSubmitting(true);
+    setError('');
+    try {
+      await remove(`transactions/${transaction.id}/`);
+      triggerRefresh();
+      closeModal();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao excluir lançamento.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const saveTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,6 +192,27 @@ function TransactionForm({ initialType, transaction }: {
             </button>
           </div>
         </form>
+        {transaction && (
+          <div className="mt-4 space-y-3">
+            {confirmDelete ? (
+              <div className="rounded-xl border border-brand-red/40 p-4 space-y-3">
+                <p>Excluir este lançamento? O saldo e os relatórios serão atualizados. Esta ação não pode ser desfeita.</p>
+                {transaction.monthly_recurrence && <p>Somente esta ocorrência será excluída.</p>}
+                <div className="flex flex-wrap gap-3">
+                  <button type="button" disabled={isSubmitting} onClick={deleteTransaction}
+                    className="min-h-11 flex-1 rounded-xl bg-brand-red px-4 font-bold disabled:opacity-50">
+                    {isSubmitting ? 'Excluindo…' : 'Confirmar exclusão'}
+                  </button>
+                  <button type="button" disabled={isSubmitting} onClick={() => setConfirmDelete(false)}
+                    className="min-h-11 flex-1 rounded-xl border border-white/10 px-4">Cancelar</button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" disabled={isSubmitting} onClick={() => setConfirmDelete(true)}
+                className="min-h-11 w-full rounded-xl border border-brand-red/40 text-brand-red">Excluir lançamento</button>
+            )}
+          </div>
+        )}
         {transaction?.monthly_recurrence && <RecurrenceManager transaction={transaction} />}
       </motion.div>
     </div>

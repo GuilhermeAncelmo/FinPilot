@@ -98,4 +98,15 @@ test('saldo mensal, compra à vista, edição e isolamento entre contas', async 
   await page.goto('/');
   await expect(page.getByText('Nenhum lançamento neste mês.')).toBeVisible();
   await expect(page.getByText(/^E2E /)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Sair' }).click();
+  await login('e2e-owner');
+  await page.goto('/gastos');
+  await page.getByRole('button', { name: 'Editar E2E Despesa' }).click();
+  await page.getByRole('button', { name: 'Excluir lançamento' }).click();
+  await expect(page.getByText('Somente esta ocorrência será excluída.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Confirmar exclusão' }).click();
+  await expect(page.getByText('E2E Despesa', { exact: true })).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByText('E2E Despesa', { exact: true })).toHaveCount(0);
 });

@@ -68,12 +68,16 @@ export function patch<T>(path: string, data: object): Promise<T> {
   return writeJson<T>('PATCH', path, data);
 }
 
-async function writeJson<T>(method: 'POST' | 'PATCH', path: string, data: object): Promise<T> {
+export function remove(path: string): Promise<void> {
+  return writeJson<void>('DELETE', path);
+}
+
+async function writeJson<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, data?: object): Promise<T> {
   const { csrfToken } = await request<{ csrfToken: string }>('auth/csrf/');
   return request<T>(path, {
     method,
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-    body: JSON.stringify(data),
+    ...(data === undefined ? {} : { body: JSON.stringify(data) }),
   });
 }
 
