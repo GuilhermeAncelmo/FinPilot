@@ -84,6 +84,16 @@ A CI também compila o frontend, executa o lint e valida o fluxo de login, lanç
 
 O backend Express em `backend/` e seu SQLite contêm a implementação anterior. A migration do Django cria uma tabela nova no PostgreSQL. Os registros do SQLite exigem importação separada.
 
+Para importar os dados do `backend/prisma/dev.db` versionado, crie antes o usuário Django que será proprietário dos registros. Faça uma cópia do SQLite e execute a prévia e depois a importação. O comando não altera o SQLite; é seguro reexecutá-lo com o mesmo usuário e os mesmos dados. IDs existentes com conteúdo diferente interrompem a operação inteira.
+
+```powershell
+docker compose cp backend/prisma/dev.db api:/tmp/finpilot-legacy.db
+docker compose exec -T api python manage.py import_legacy_sqlite /tmp/finpilot-legacy.db --username SEU_USUARIO
+docker compose exec -T api python manage.py import_legacy_sqlite /tmp/finpilot-legacy.db --username SEU_USUARIO --apply
+```
+
+Para produção, substitua `docker compose` nos três comandos por `docker compose --env-file .env.production -f compose.production.yaml`. O importador traz metas e lançamentos; converte valores `Float` legados para centavos e usa o nome da categoria em cada lançamento. Cores, ícones e categorias sem lançamentos não têm equivalente no modelo atual e permanecem apenas no SQLite original. Metas com prazo são rejeitadas antes de qualquer gravação, pois o modelo Django ainda não possui esse campo.
+
 ## Configuração para implantação
 
 O arquivo [compose.production.yaml](compose.production.yaml) executa o frontend compilado em Caddy, o Django em Gunicorn e o PostgreSQL em uma rede interna. Caddy serve o site e a API na mesma origem por HTTPS. Apenas Caddy publica portas. A instância de produção usa seu próprio volume de banco.
