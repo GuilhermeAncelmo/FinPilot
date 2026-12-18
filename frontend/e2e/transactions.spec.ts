@@ -105,7 +105,11 @@ test('saldo mensal, compra à vista, edição e isolamento entre contas', async 
   await page.getByRole('button', { name: 'Editar E2E Despesa' }).click();
   await page.getByRole('button', { name: 'Excluir lançamento' }).click();
   await expect(page.getByText('Somente esta ocorrência será excluída.')).toHaveCount(0);
+  const refreshedExpenses = page.waitForResponse(r => r.request().method() === 'GET' && r.url().includes('/api/v1/transactions/?'));
   await page.getByRole('button', { name: 'Confirmar exclusão' }).click();
+  const expensesResponse = await refreshedExpenses;
+  expect(expensesResponse.status()).toBe(200);
+  expect((await expensesResponse.json()).results).not.toContainEqual(expect.objectContaining({ description: 'E2E Despesa' }));
   await expect(page.getByText('E2E Despesa', { exact: true })).toHaveCount(0);
   await page.goto('/');
   await expect(page.getByText('E2E Despesa', { exact: true })).toHaveCount(0);
