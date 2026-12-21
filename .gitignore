@@ -10,6 +10,7 @@ coverage/
 # Production
 build/
 dist/
+.vercel/
 
 # Env / Secrets
 .env
@@ -49,3 +50,7 @@ pnpm-debug.log*
 /backend_django/.venv/
 __pycache__/
 *.py[cod]
+.neon
+
+.vercel
+.env*

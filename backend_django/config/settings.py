@@ -2,6 +2,8 @@ import os
 
 from django.core.exceptions import ImproperlyConfigured
 
+from .database import database_settings
+
 
 def required_env(name: str) -> str:
     value = os.environ.get(name)
@@ -24,17 +26,27 @@ if DEBUG:
 else:
     ALLOWED_HOSTS = [
         host.strip()
-        for host in required_env("DJANGO_ALLOWED_HOSTS").split(",")
+        for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",")
         if host.strip()
     ]
+    if os.environ.get("VERCEL") == "1":
+        ALLOWED_HOSTS.extend(
+            host for host in (
+                os.environ.get("VERCEL_URL"),
+                os.environ.get("VERCEL_BRANCH_URL"),
+                os.environ.get("VERCEL_PROJECT_PRODUCTION_URL"),
+            ) if host
+        )
     if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
         raise ImproperlyConfigured("Configure nomes de host explícitos para produção.")
 
 SECURE_SSL_REDIRECT = not DEBUG
 SESSION_COOKIE_SECURE = not DEBUG
+if os.environ.get("NEON_AUTH_BASE_URL"):
+    SESSION_COOKIE_AGE = 15 * 60
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "0")) if not DEBUG else 0
-if not DEBUG and os.environ.get("DJANGO_TRUST_HTTPS_PROXY") == "1":
+if not DEBUG and (os.environ.get("DJANGO_TRUST_HTTPS_PROXY") == "1" or os.environ.get("VERCEL") == "1"):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
@@ -63,17 +75,13 @@ TEMPLATES = [{
 CSRF_FAILURE_VIEW = "config.session_views.csrf_failure"
 WSGI_APPLICATION = "config.wsgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("POSTGRES_DB", "finpilot"),
-        "USER": os.environ.get("POSTGRES_USER", "finpilot"),
-        "PASSWORD": required_env("POSTGRES_PASSWORD"),
-        "HOST": required_env("POSTGRES_HOST"),
-        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-        "OPTIONS": {"connect_timeout": 2},
-    }
-}
+if not os.environ.get("DATABASE_URL"):
+    required_env("POSTGRES_PASSWORD")
+    required_env("POSTGRES_HOST")
+try:
+    DATABASES = {"default": database_settings()}
+except ValueError as exc:
+    raise ImproperlyConfigured(str(exc)) from exc
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

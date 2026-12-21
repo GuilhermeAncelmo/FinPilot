@@ -94,6 +94,35 @@ docker compose exec -T api python manage.py import_legacy_sqlite /tmp/finpilot-l
 
 Para produção, substitua `docker compose` nos três comandos por `docker compose --env-file .env.production -f compose.production.yaml`. O importador traz metas e lançamentos; converte valores `Float` legados para centavos e usa o nome da categoria em cada lançamento. Cores, ícones e categorias sem lançamentos não têm equivalente no modelo atual e permanecem apenas no SQLite original. Metas com prazo são rejeitadas antes de qualquer gravação, pois o modelo Django ainda não possui esse campo.
 
+## Acesso pelo Safari no iPhone
+
+Para publicar em um servidor com IP público, registre um domínio e crie um registro DNS `A` apontando para esse IP. No `.env.production`, configure `FINPILOT_HOST` com o domínio, `FINPILOT_BIND_IP=0.0.0.0` e os segredos exigidos abaixo. Libere as portas TCP 80 e 443 no firewall do servidor e do provedor; o Caddy usa o domínio para obter e renovar o certificado HTTPS. Inicie a pilha com os comandos da seção **Configuração para implantação** e confira `https://SEU_DOMINIO/api/v1/health/` e o login no site.
+
+No iPhone, abra o domínio no Safari, toque em **Compartilhar → Adicionar à Tela de Início**, selecione **Abrir como App** e toque em **Adicionar**. O manifesto e os ícones em `frontend/public/` identificam o FinPilot na tela inicial. O aplicativo precisa de conexão com o servidor para autenticação e dados; não há armazenamento offline de lançamentos.
+
+Teste no Safari de um iPhone real o login, a navegação, o cadastro e a edição de lançamentos, a saída da conta e a reabertura pelo ícone. O teste automatizado móvel existente usa Chromium, portanto não substitui essa verificação.
+
+Para regenerar os ícones PNG a partir de `frontend/public/app-icon.svg`, execute `npm run icons` na pasta `frontend` após `npm ci` e a instalação do Chromium do Playwright.
+
+## Implantação piloto na Vercel
+
+O [vercel.json](vercel.json) publica o Vite e o Django em um projeto Vercel Services, com `/api/v1/` e `/sessao/` enviados ao Django na mesma origem do frontend. A Vercel não executa o PostgreSQL nem o serviço `backup` do Compose. Para o piloto, crie um projeto PostgreSQL no Neon e use o endpoint **pooled** para as requisições do Django; use o endpoint **direct** para migrations e `pg_dump`.
+
+1. O Neon já está ligado ao projeto `nameless-flower-24717112`, branch `production`, com Postgres e Neon Auth. `neon deploy` sincroniza `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL` e `NEON_AUTH_JWKS_URL` no `.env` local. Na Vercel, importe este repositório com raiz `.` e habilite **System Environment Variables**. Configure em **Production** `FINPILOT_ENV=production`, `DJANGO_SECRET_KEY` (ao menos 50 caracteres aleatórios), `DATABASE_URL` (pooled), `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` e `DJANGO_HSTS_SECONDS=3600`. As variáveis de sistema `VERCEL_URL`, `VERCEL_BRANCH_URL` e `VERCEL_PROJECT_PRODUCTION_URL` entram em `ALLOWED_HOSTS`.
+2. As migrações Django já foram aplicadas no banco Neon de `production`. Para futuras migrações, use `DATABASE_URL_UNPOOLED` como `DATABASE_URL` no processo de migração; o tráfego normal da API usa a URL pooled. Os arquivos `.env` são ignorados pelo Git.
+
+   ```powershell
+   $line = Get-Content ../.env | Where-Object { $_ -like 'DATABASE_URL_UNPOOLED=*' } | Select-Object -First 1
+   $env:DATABASE_URL = (($line -split '=',2)[1]).Trim('"')
+   uv run --locked --env-file ../.env -- python manage.py migrate --noinput
+   ```
+
+3. Depois do deploy na Vercel, adicione a origem HTTPS final aos domínios confiáveis do Neon Auth com `neon neon-auth domain add https://SEU_PROJETO.vercel.app --branch production`. Confira `/api/v1/health/`, cadastro, login, lançamento e retorno à sessão após reabrir o ícone no Safari. O Auth passa por `/neondb/auth/*` no mesmo domínio via rewrite, para que os cookies funcionem no Safari. Para Preview, use outro branch Neon; não aponte Preview para o banco de Production.
+
+O banco foi inicializado com o esquema Django, sem importar dados de outra instância. Contas antigas do Django não são automaticamente vinculadas ao Neon Auth.
+
+O backup automático em `ops/backup` é exclusivo do Compose. Antes de usar dados financeiros que precisem ser preservados, configure um `pg_dump` periódico da conexão direct do Neon para armazenamento externo e teste a restauração. A função Django na Vercel não substitui esse processo.
+
 ## Configuração para implantação
 
 O arquivo [compose.production.yaml](compose.production.yaml) executa o frontend compilado em Caddy, o Django em Gunicorn e o PostgreSQL em uma rede interna. Caddy serve o site e a API na mesma origem por HTTPS. Apenas Caddy publica portas. A instância de produção usa seu próprio volume de banco.

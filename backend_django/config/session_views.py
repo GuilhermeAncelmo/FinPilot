@@ -47,7 +47,7 @@ class LoginView(APIView):
 
 class SessionView(APIView):
     def get(self, request):
-        return Response({"id": request.user.pk, "username": request.user.get_username()})
+        return Response({"id": request.user.pk, "username": request.user.first_name or request.user.get_username()})
 
 
 class LogoutView(APIView):

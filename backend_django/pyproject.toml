@@ -7,4 +7,5 @@ dependencies = [
     "djangorestframework>=3.16,<4",
     "gunicorn>=27.0.1,<28",
     "psycopg[binary]>=3.2,<4",
+    "pyjwt[crypto]>=2.10,<3",
 ]

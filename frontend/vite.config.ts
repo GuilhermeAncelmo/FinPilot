@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, type ProxyOptions } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 
@@ -21,8 +21,18 @@ const proxy = {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
-  server: { proxy },
-  preview: { proxy },
+export default defineConfig(({ mode }) => {
+  const authUrl = loadEnv(mode, '..', '').NEON_AUTH_BASE_URL
+  const allProxies: Record<string, string | ProxyOptions> = { ...proxy }
+  if (authUrl) {
+    allProxies['/neondb/auth'] = {
+      target: new URL(authUrl).origin,
+      changeOrigin: true,
+    }
+  }
+  return {
+    plugins: [react()],
+    server: { proxy: allProxies },
+    preview: { proxy: allProxies },
+  }
 })
